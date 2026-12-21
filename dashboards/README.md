@@ -1,33 +1,20 @@
-# Dashboard
+# NYC 311 dashboard extracts
 
-**[NYC 311 Response Times on Tableau Public](https://public.tableau.com/app/profile/vaishali.singh6053/viz/NYC311ResponseTimeAnalysis/NYC311ResponseTimes)**
+[NYC 311 Response Times on Tableau Public](https://public.tableau.com/app/profile/vaishali.singh6053/viz/NYC311ResponseTimeAnalysis/NYC311ResponseTimes) · [Pipeline and interpretation](../README.md)
 
-Four views, each one a finding from the main README:
+I exported four tables from BigQuery so each chart could use a percentile calculated at the level it displays. The files are snapshots. The daily ingestion job updates the warehouse separately.
 
-- **Two Different Clocks** — median response time by agency, bars sized by request volume. NYPD carries the most work and closes fastest; HPD takes far longer. The sizing is the point — without it the chart reads as a performance ranking, which it isn't.
-- **Median vs P90** — both figures side by side per complaint type. Elevator complaints sit mid-table on median and near the top on p90.
-- **Weekend Reversal** — weekends look faster in aggregate and are slower inside each complaint type.
-- **Borough Comparison** — median, p90 and share still open. Staten Island's median stands out; its p90 doesn't.
+| Extract | Rows | What to look for |
+|---|---:|---|
+| [Agency](1_agency.csv) | 10 | Compare workloads alongside closure times. Agencies handle different types of cases. |
+| [Complaint type](2_complaint_type.csv) | 37 | Elevator requests had a median of 17.9 hours and a 90th percentile of 391.2 hours. |
+| [Weekends](3_weekend.csv) | 6 | The weekend median is lower overall and higher in both complaint types shown separately. |
+| [Borough](4_borough.csv) | 6 | The unspecified group has 795 requests, of which 41.5% were open at extraction. |
 
-## The data behind it
+## Why I used separate files
 
-Four small CSVs, one per view, exported from `fct_service_requests`:
+I first tried a single export grouped by date, agency, complaint type, borough and channel. That let me sum the request counts, but the grouped medians couldn't recover the median of all the original durations. A median of daily medians gives the same weight to a quiet day and a busy one.
 
-| File | Rows | Used by |
-|---|---|---|
-| [`1_agency.csv`](1_agency.csv) | 9 | Two Different Clocks |
-| [`2_complaint_type.csv`](2_complaint_type.csv) | 36 | Median vs P90 |
-| [`3_weekend.csv`](3_weekend.csv) | 6 | Weekend Reversal |
-| [`4_borough.csv`](4_borough.csv) | 6 | Borough Comparison |
+I calculated each percentile from the underlying durations before exporting it. That limits cross-filtering. For a new combination of borough and complaint type I'd query the request-level table again.
 
-The queries that produced them are in [`../analysis/findings_queries.sql`](../analysis/findings_queries.sql).
-
-## Why four files instead of one
-
-My first attempt was a single export grouped by date, agency, complaint type, borough and channel — one flexible extract that could drive every chart and cross-filter between them.
-
-It gave wrong medians. Elevator came out at 46.9 hours against a real 27.6.
-
-Counts and sums can be added up. Medians cannot. Once a median has been computed for a group, the individual response times behind it are gone, and no weighting scheme brings them back — combining a median of 190 with a median of 1.4 doesn't produce the median of the two groups together. Tableau had no way to get the right answer because the right answer wasn't in the file.
-
-So each percentile is now computed in BigQuery at exactly the grain it's displayed at. The cost is that the views can't cross-filter each other. For a portfolio dashboard, correct numbers matter more than interactivity.
+The [analysis SQL](../analysis/findings_queries.sql) includes the weekend comparison and related checks. The agency query there averages daily medians, so use the agency CSV for the values shown on the dashboard. Time bands are project assumptions. Open cases and invalid closure times have no measured duration.
